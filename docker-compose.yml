@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: jobsmatch
       POSTGRES_PASSWORD: jobsmatch
     ports:
-      - '5432:5432'
+      - '127.0.0.1:${DB_PORT:-5432}:5432'
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,35 +19,58 @@ services:
       retries: 20
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
     restart: unless-stopped
     env_file:
       - .env
     environment:
       NODE_ENV: production
+      API_PREFIX: api/v1
       PORT: 3000
       DATABASE_URL: postgresql://jobsmatch:jobsmatch@db:5432/jobsmatch?schema=public
       TRUST_PROXY: 'true'
-      CORS_ORIGINS: https://localhost:8443,http://localhost:3000
+      CORS_ORIGINS: https://localhost:8443,http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000
     ports:
-      - '3000:3000'
+      - '127.0.0.1:3000:3000'
     depends_on:
       db:
         condition: service_healthy
-    command: sh -c "npx prisma migrate deploy && node dist/main.js"
+    command: sh -c "node node_modules/prisma/build/index.js migrate deploy && node dist/main.js"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(async r=>{const d=await r.json();process.exit(r.ok && d.database==='up' ? 0 : 1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      start_period: 30s
+      retries: 24
 
-  # HTTPS-стенд из ТЗ: Caddy терминирует TLS и проксирует запросы в app.
+  web:
+    build:
+      context: ./frontend
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:5173:80'
+    depends_on:
+      app:
+        condition: service_healthy
+
+  # Локальный HTTPS-стенд: Caddy раздельно проксирует интерфейс и API.
   caddy:
+    profiles: ["https"]
     image: caddy:2-alpine
     restart: unless-stopped
     ports:
-      - '8443:443'
+      - '127.0.0.1:8443:443'
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
-      app:
+      web:
         condition: service_started
 
 volumes:
