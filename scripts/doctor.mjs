@@ -29,6 +29,6 @@ for (const [label, url, expected] of [
 }
 if (failed) {
   console.log('\nDocker: docker compose ps; docker compose logs --tail=80 app');
-  console.log('Локально: запустите PostgreSQL, миграции и API по START_HERE.md. Один frontend не запускает API.');
+  console.log('Локально: запустите PostgreSQL, миграции и API по README.md. Один frontend не запускает API.');
   process.exitCode = 1;
 } else console.log('\nСвязь интерфейса с API и PostgreSQL подтверждена. Вход проверяется реальными учётными данными.');

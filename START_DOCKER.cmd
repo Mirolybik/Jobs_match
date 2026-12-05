@@ -26,7 +26,7 @@ pause
 exit /b 0
 :failed
 echo.
-echo Startup failed. Read the error above and START_HERE.md.
+echo Startup failed. Read the error above and README.md.
 docker compose ps
 docker compose logs --tail=40 app
 pause
