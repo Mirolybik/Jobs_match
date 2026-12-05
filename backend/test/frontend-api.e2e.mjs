@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { api, setSession, clearSession, refreshSession, getUser, logout } from '../frontend/src/api.ts';
+import { api, setSession, clearSession, refreshSession, getUser, logout } from '../../frontend/src/api.ts';
 
 // Use a disposable demo database. This creates uniquely named users and a vacancy.
 // All requests go through Vite's actual /api proxy and the real frontend HTTP client.

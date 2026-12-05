@@ -5,7 +5,7 @@
 подходит ли вакансия: **все рабочие часы вакансии должны полностью входить в свободные
 часы соискателя**.
 
-Проект состоит из NestJS API (`src/`), React-интерфейса (`frontend/`) и PostgreSQL.
+Проект состоит из NestJS API (`backend/`), React-интерфейса (`frontend/`) и PostgreSQL.
 В интерфейсе есть промостраница, каталог вакансий и кабинеты соискателя, работодателя
 и администратора.
 
@@ -50,23 +50,26 @@
 ## Структура проекта
 
 ```text
-src/                    NestJS API
-  common/               ошибки, guard'ы, DTO, middleware, утилиты
-  config/               валидация переменных окружения
-  database/             PrismaModule / PrismaService
-  modules/              auth, candidates, companies, vacancies, matching,
+backend/                NestJS API
+  src/                  исходный код
+    common/             ошибки, guard'ы, DTO, middleware, утилиты
+    config/             валидация переменных окружения
+    database/           PrismaModule / PrismaService
+    modules/            auth, candidates, companies, vacancies, matching,
                         applications, complaints, admin, audit, health
+  prisma/               схема, миграции и seed
+  test/                 серверные и интеграционные E2E-тесты
+  scripts/              запуск серверного E2E
 frontend/               React + Vite
   src/                  страницы, компоненты, стили, API-клиент
   public/               логотипы, шрифты, изображения
   test/                 тесты контракта клиента
-prisma/                 схема, миграции и seed
-scripts/                запуск, диагностика и E2E
-test/                   серверные и интеграционные E2E-тесты
+scripts/                общий запуск и диагностика проекта
+docker-compose.yml      PostgreSQL, API, веб-сервер и Caddy
 PREVIEWS/               скриншоты интерфейса
 ```
 
-Домен матчинга (`src/modules/matching/domain/`) не зависит от Nest и Prisma.
+Домен матчинга (`backend/src/modules/matching/domain/`) не зависит от Nest и Prisma.
 Репозитории — единственное место с запросами к базе, презентеры формируют контракт API.
 
 ## Требования
@@ -80,18 +83,18 @@ PREVIEWS/               скриншоты интерфейса
 Установите зависимости и создайте настройки:
 
 ```bash
-npm ci
-npm run frontend:install
+npm run install:all
 npm run setup:env
 ```
 
-`setup:env` создаёт `.env` со случайными JWT-секретами и `frontend/.env.local`.
+`install:all` ставит зависимости отдельно для `backend/` и `frontend/`.
+`setup:env` создаёт `backend/.env` со случайными JWT-секретами и `frontend/.env.local`.
 Существующие файлы не перезаписываются.
 
 Запустите PostgreSQL:
 
 ```bash
-docker compose up -d db
+docker compose --env-file backend/.env up -d db
 ```
 
 Запустите API и интерфейс одной командой:
@@ -117,7 +120,7 @@ npm run db:seed
 - проверка здоровья — <http://localhost:3000/api/v1/health>
 
 Если PostgreSQL уже установлен локально, Docker для базы не обязателен: создайте базу,
-поправьте `DATABASE_URL` в `.env` и выполните те же шаги.
+поправьте `DATABASE_URL` в `backend/.env` и выполните те же шаги.
 
 ### Запуск без общей команды
 
@@ -127,19 +130,28 @@ npm run prisma:deploy
 npm run start:dev
 
 # во втором терминале
-npm --prefix frontend run dev
+npm run frontend:dev
 ```
 
 Сервер перезапускается при изменении TypeScript. Фронтенд обновляется автоматически.
 После изменения серверного кода при запуске через `npm run dev` общий процесс нужно
 перезапустить.
 
+Бэкенд можно запускать и напрямую из его папки:
+
+```bash
+cd backend
+npm run start:dev
+```
+
+Для этого в `backend/.env` уже должны быть настройки после `npm run setup:env`.
+
 ## Полный запуск в Docker
 
 ```bash
 npm run setup:env
-docker compose up -d --build --wait db app web
-docker compose exec app npm run db:seed
+docker compose --env-file backend/.env up -d --build --wait db app web
+docker compose --env-file backend/.env exec app npm run db:seed
 ```
 
 Интерфейс: <http://localhost:5173>. Контейнер `web` раздаёт собранный React и проксирует
@@ -152,7 +164,7 @@ Docker volume.
 Остановка с сохранением данных:
 
 ```bash
-docker compose down
+docker compose --env-file backend/.env down
 ```
 
 Не используйте `docker compose down -v` для обычного перезапуска — этот флаг удаляет
@@ -161,7 +173,7 @@ docker compose down
 ### HTTPS-стенд
 
 ```bash
-docker compose --profile https up -d caddy
+docker compose --env-file backend/.env --profile https up -d caddy
 ```
 
 Адрес: <https://localhost:8443>. Caddy использует внутренний CA, поэтому сертификат
@@ -205,8 +217,10 @@ docker compose --profile https up -d caddy
 | `DB_PORT` | нет | `5432` | порт PostgreSQL на хосте |
 | `NPM_REGISTRY` | нет | `registry.npmjs.org` | реестр npm для сборки Docker |
 
-Конфигурация проверяется при старте через Joi: с некорректным `.env` приложение
-не поднимется. Тестовые настройки находятся в `.env.test`.
+Конфигурация проверяется при старте через Joi: с некорректным `backend/.env` приложение
+не поднимется. Рабочий файл — `backend/.env`, тестовый — `backend/.env.test`.
+Для Docker Compose передавайте его явно через `--env-file backend/.env`, чтобы
+учитывались `DB_PORT` и `NPM_REGISTRY`.
 
 ## API
 
@@ -310,7 +324,7 @@ npm run lint
 npm run build
 ```
 
-E2E требует запущенный PostgreSQL и использует `DATABASE_URL` из `.env.test`.
+E2E требует запущенный PostgreSQL и использует `DATABASE_URL` из `backend/.env.test`.
 Тест очищает **только тестовую схему `e2e`**, поэтому её нельзя направлять на рабочие
 данные. Миграции применяются автоматически.
 
@@ -330,8 +344,8 @@ npm run test:integration
 
 ```bash
 npm run doctor
-docker compose ps
-docker compose logs --tail=80 app
+docker compose --env-file backend/.env ps
+docker compose --env-file backend/.env logs --tail=80 app
 ```
 
 - **API FAIL** — API не запущен, нет подключения к базе, не применены миграции
@@ -340,7 +354,7 @@ docker compose logs --tail=80 app
 - **Вход 401** — неверные данные; для демо-аккаунтов проверьте, выполнялся ли `db:seed`.
 - **Вход 500** — нужна конкретная ошибка из журнала `app`, а не только статус страницы.
 
-Если порт `5432` занят, укажите другой `DB_PORT` в `.env` и синхронизируйте
+Если порт `5432` занят, укажите другой `DB_PORT` в `backend/.env` и синхронизируйте
 `DATABASE_URL`:
 
 ```dotenv
@@ -362,7 +376,7 @@ npm run prisma:migrate    # миграция в dev-режиме
 npm run prisma:studio     # Prisma Studio
 npm run db:seed           # демо-данные
 npm run db:reset          # сброс БД + миграции + seed
-npm run start:prod        # запуск собранного API из dist/
+npm run start:prod        # запуск собранного API из backend/dist/
 npm run format            # Prettier
 ```
 
