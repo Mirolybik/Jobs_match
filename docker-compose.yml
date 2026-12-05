@@ -20,12 +20,12 @@ services:
 
   app:
     build:
-      context: .
+      context: ./backend
       args:
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
     restart: unless-stopped
     env_file:
-      - .env
+      - ./backend/.env
     environment:
       NODE_ENV: production
       API_PREFIX: api/v1

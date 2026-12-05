@@ -22,7 +22,7 @@ coverage/
 .vscode/
 
 # Prisma
-prisma/*.db
+**/prisma/*.db
 
 # local preview runtime
 .sites-runtime/

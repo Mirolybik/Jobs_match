@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
-if (existsSync(resolve(root, '.env'))) process.loadEnvFile(resolve(root, '.env'));
+const envFile = resolve(root, 'backend/.env');
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 const api = process.env.DOCTOR_API_URL || 'http://127.0.0.1:' + (process.env.BACKEND_PORT || process.env.PORT || 3000);
 const web = process.env.DOCTOR_WEB_URL || 'http://127.0.0.1:' + (process.env.WEB_PORT || 5173);
 const prefix = (process.env.API_PREFIX || 'api/v1').replace(/^\/+|\/+$/g, '');
@@ -28,7 +29,7 @@ for (const [label, url, expected] of [
   }
 }
 if (failed) {
-  console.log('\nDocker: docker compose ps; docker compose logs --tail=80 app');
+  console.log('\nDocker: docker compose --env-file backend/.env ps; docker compose --env-file backend/.env logs --tail=80 app');
   console.log('Локально: запустите PostgreSQL, миграции и API по README.md. Один frontend не запускает API.');
   process.exitCode = 1;
 } else console.log('\nСвязь интерфейса с API и PostgreSQL подтверждена. Вход проверяется реальными учётными данными.');

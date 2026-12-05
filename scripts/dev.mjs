@@ -5,12 +5,13 @@ import { pathToFileURL } from 'node:url';
 import { createServer as createTcpServer } from 'node:net';
 
 const root = resolve(import.meta.dirname, '..');
+const backendDir = resolve(root, 'backend');
 process.chdir(root);
-if (!existsSync(resolve(root, '.env'))) {
-  console.error('Нет .env. Сначала выполните npm run setup:env.');
+if (!existsSync(resolve(backendDir, '.env'))) {
+  console.error('Нет backend/.env. Сначала выполните npm run setup:env.');
   process.exit(1);
 }
-process.loadEnvFile(resolve(root, '.env'));
+process.loadEnvFile(resolve(backendDir, '.env'));
 const env = { ...process.env };
 const backendPort = Number(env.BACKEND_PORT || env.PORT || 3000);
 const args = process.argv.slice(2);
@@ -38,7 +39,7 @@ async function assertFree(port) {
 }
 function runNode(file, args) {
   return new Promise((ok, fail) => {
-    const child = spawn(process.execPath, [resolve(root, file), ...args], { cwd: root, env, stdio: 'inherit' });
+    const child = spawn(process.execPath, [resolve(backendDir, file), ...args], { cwd: backendDir, env, stdio: 'inherit' });
     activeCommand = child;
     child.once('error', fail);
     child.once('exit', (code) => {
@@ -52,11 +53,11 @@ try {
   await assertFree(webPort);
   console.log('1/4 Генерация Prisma Client');
   await runNode('node_modules/prisma/build/index.js', ['generate']);
-  console.log('2/4 Применение миграций. PostgreSQL должен быть запущен (docker compose up -d db).');
+  console.log('2/4 Применение миграций. PostgreSQL должен быть запущен (docker compose --env-file backend/.env up -d db).');
   await runNode('node_modules/prisma/build/index.js', ['migrate', 'deploy']);
   console.log('3/4 Сборка API из текущих исходников');
   await runNode('node_modules/@nestjs/cli/bin/nest.js', ['build']);
-  backend = spawn(process.execPath, ['dist/main.js'], { cwd: root, stdio: 'inherit', env: { ...env, PORT: String(backendPort) } });
+  backend = spawn(process.execPath, ['dist/main.js'], { cwd: backendDir, stdio: 'inherit', env: { ...env, PORT: String(backendPort) } });
   let backendStopped = false;
   backend.once('error', (error) => { backendStopped = true; console.error(error.message); });
   backend.once('exit', (code) => {
