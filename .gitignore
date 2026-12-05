@@ -23,3 +23,8 @@ coverage/
 
 # Prisma
 prisma/*.db
+
+# local preview runtime
+.sites-runtime/
+frontend/.env.local
+frontend/.env.*.local

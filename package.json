@@ -16,16 +16,23 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
-    "test:e2e": "DATABASE_URL='postgresql://jobsmatch:jobsmatch@localhost:5432/jobsmatch?schema=e2e' prisma migrate deploy && npm run build && node --env-file=.env.test --test test/app.e2e.test.mjs",
+    "test:e2e": "node scripts/e2e.mjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "db:seed": "prisma db seed",
-    "db:reset": "prisma migrate reset --force"
+    "db:reset": "prisma migrate reset --force",
+    "dev": "node scripts/dev.mjs",
+    "setup:env": "node scripts/setup-env.mjs",
+    "frontend:install": "npm --prefix frontend ci",
+    "frontend:build": "npm --prefix frontend run build",
+    "frontend:test": "npm --prefix frontend test",
+    "doctor": "node scripts/doctor.mjs",
+    "test:integration": "node --experimental-strip-types --test test/frontend-api.e2e.mjs"
   },
   "prisma": {
-    "seed": "tsx prisma/seed.ts"
+    "seed": "node --import tsx prisma/seed.ts"
   },
   "dependencies": {
     "@nestjs/common": "12.5.1",
