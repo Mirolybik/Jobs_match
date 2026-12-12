@@ -13,6 +13,7 @@ import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { AuditService } from '../audit/audit.service';
 import { CandidateService } from '../candidates/candidate.service';
 import { CompanyService } from '../companies/company.service';
+import { NotificationService } from '../notifications/notification.service';
 import { DayOfWeek } from '../matching/domain/day-of-week';
 import { TimeOfDay } from '../matching/domain/time-of-day';
 import { WeeklyInterval } from '../matching/domain/weekly-interval';
@@ -37,6 +38,7 @@ export class VacancyService {
     private readonly candidates: CandidateService,
     private readonly matcher: ScheduleMatcher,
     private readonly audit: AuditService,
+    private readonly notifications: NotificationService,
   ) {}
 
   async list(query: VacancyQueryDto, viewer?: AuthenticatedUser): Promise<Page<VacancyResponse>> {
@@ -183,6 +185,8 @@ export class VacancyService {
       metadata: { title: vacancy.title },
     });
 
+    await this.notifications.notifyVacancyPublished(published);
+
     return VacancyPresenter.toResponse(published);
   }
 
@@ -273,6 +277,7 @@ export class VacancyService {
 
     return {
       ...(query.city ? { city: query.city.trim() } : {}),
+      ...(query.companyId ? { companyId: query.companyId } : {}),
       ...(query.minHourlyRate !== undefined
         ? { minHourlyRateKopecks: rublesToKopecks(query.minHourlyRate) }
         : {}),

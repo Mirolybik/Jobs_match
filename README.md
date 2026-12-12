@@ -16,9 +16,9 @@
 | Роль | Что доступно |
 | --- | --- |
 | Гость | Промостраница, описание сервиса, каталог вакансий, регистрация, вход |
-| Соискатель | Профиль и график доступности, подбор вакансий, объяснение расхождений, отклики, сохранённые условия отклика, история статусов, жалобы |
-| Работодатель | Компания, черновики и публикация вакансий, рабочие часы и ставка, отклики, приглашение и отказ |
-| Администратор | Модерация вакансий и жалоб, пользователи и компании, блокировки, журнал действий |
+| Соискатель | Профиль и график доступности, подбор вакансий, объяснение расхождений, отклики, сохранённые условия отклика, история статусов, избранное, планировщик заработка, чат с работодателем, уведомления, отзывы, споры, жалобы |
+| Работодатель | Компания и верификация, черновики и публикация вакансий, рабочие часы и ставка, входящие отклики, приглашение, отказ и завершение работы, чат, отзывы о соискателях, споры |
+| Администратор | Модерация вакансий и жалоб, верификация компаний, арбитраж споров, пользователи и компании, блокировки, журнал действий |
 
 Ключевые правила:
 
@@ -56,7 +56,9 @@ backend/                NestJS API
     config/             валидация переменных окружения
     database/           PrismaModule / PrismaService
     modules/            auth, candidates, companies, vacancies, matching,
-                        applications, complaints, admin, audit, health
+                        applications, favorites, notifications, chat, reviews,
+                        verifications, disputes, earnings, complaints, admin,
+                        audit, health
   prisma/               схема, миграции и seed
   test/                 серверные и интеграционные E2E-тесты
   scripts/              запуск серверного E2E
@@ -192,7 +194,9 @@ docker compose --env-file backend/.env --profile https up -d caddy
 | Администратор | `admin@jobsmatch.ru` | `Admin12345` |
 | Соискатель | `anna@jobsmatch.ru` | `Candidate123` |
 | Соискатель | `oleg@jobsmatch.ru` | `Candidate123` |
+| Соискатель | `maria@jobsmatch.ru` | `Candidate123` |
 | Работодатель | `hr@ritm.ru` | `Employer123` |
+| Работодатель | `hr@utro.ru` | `Employer123` |
 
 Для показа можно включить быстрые кнопки входа: укажите
 `VITE_SHOW_DEMO_ACCOUNTS=true` в `frontend/.env.local` и перезапустите Vite.
@@ -226,6 +230,8 @@ docker compose --env-file backend/.env --profile https up -d caddy
 
 Все маршруты ниже относительно `/api/v1`. Защищённые запросы используют
 `Authorization: Bearer <accessToken>`. Полная схема и примеры — в Swagger `/docs`.
+Подробная инструкция для фронтенда по новым функциям — в
+[`FRONTEND_INTEGRATION.md`](FRONTEND_INTEGRATION.md).
 
 ### Авторизация и профили
 
@@ -257,9 +263,9 @@ docker compose --env-file backend/.env --profile https up -d caddy
 | POST | `/vacancies/:id/publish` | employer | опубликовать |
 | POST | `/vacancies/:id/close` | employer | закрыть |
 
-Фильтры каталога: `city`, `minHourlyRate`, `search`, `dayOfWeek`, `from`, `to`,
-`onlyMatching`, `page`, `pageSize`. Если передан токен соискателя, каждая вакансия
-получает блок `match`.
+Фильтры каталога: `city`, `companyId`, `minHourlyRate`, `search`, `dayOfWeek`,
+`from`, `to`, `onlyMatching`, `page`, `pageSize`. Если передан токен соискателя,
+каждая вакансия получает блок `match`.
 
 ### Отклики, жалобы и администрирование
 
@@ -267,12 +273,14 @@ docker compose --env-file backend/.env --profile https up -d caddy
 | --- | --- | --- | --- |
 | POST | `/vacancies/:id/applications` | candidate | откликнуться, сохраняет снимок условий |
 | GET | `/vacancies/:id/applications` | employer | отклики на вакансию |
-| GET | `/applications/me` | candidate | история откликов |
+| GET | `/applications/me` | candidate | история откликов, фильтр `status` |
+| GET | `/applications/inbox` | employer | все отклики по вакансиям компании, фильтр `status` |
 | GET | `/applications/:id` | участник / admin | карточка отклика с историей |
 | GET | `/applications/:id/history` | участник / admin | история статусов |
 | POST | `/applications/:id/withdraw` | candidate | отозвать |
 | POST | `/applications/:id/invite` | employer | пригласить |
 | POST | `/applications/:id/reject` | employer | отказать |
+| POST | `/applications/:id/complete` | employer | отметить работу завершённой, открывает отзывы |
 | POST | `/complaints` | any | жалоба на вакансию или отклик |
 | GET | `/complaints/me` | any | мои жалобы |
 | GET | `/admin/vacancies` | admin | все вакансии |
@@ -287,9 +295,66 @@ docker compose --env-file backend/.env --profile https up -d caddy
 | GET | `/admin/audit-logs` | admin | журнал действий |
 | GET | `/health` | public | статус API и БД |
 
-Статусы отклика: `PENDING → INVITED | REJECTED | WITHDRAWN`. Решение принимается
-только для `PENDING`, отозвать можно `PENDING` и `INVITED`. Каждый переход пишется
-в историю отклика и в общий журнал действий.
+Статусы отклика: `PENDING → INVITED → COMPLETED`, также `REJECTED` и `WITHDRAWN`.
+Решение принимается только для `PENDING`, отозвать можно `PENDING` и `INVITED`,
+завершить — только `INVITED`. Каждый переход пишется в историю отклика и в общий
+журнал действий.
+
+### Избранное, чат и уведомления
+
+| Метод | Путь | Доступ | Описание |
+| --- | --- | --- | --- |
+| GET | `/favorites` | candidate | избранные вакансии с датой добавления |
+| GET | `/favorites/ids` | candidate | только ID избранных вакансий |
+| POST | `/vacancies/:id/favorite` | candidate | добавить в избранное |
+| DELETE | `/vacancies/:id/favorite` | candidate | убрать из избранного |
+| POST | `/applications/:id/conversation` | участник | открыть или создать диалог по отклику |
+| GET | `/conversations` | candidate / employer | список диалогов с непрочитанными |
+| GET | `/conversations/unread-count` | any | общее число непрочитанных |
+| GET | `/conversations/:id` | участник | карточка диалога |
+| GET | `/conversations/:id/messages` | участник | история сообщений |
+| POST | `/conversations/:id/messages` | участник | отправить сообщение |
+| POST | `/conversations/:id/read` | участник | отметить диалог прочитанным |
+| GET | `/notifications` | any | уведомления и счётчик, фильтр `unreadOnly` |
+| GET | `/notifications/unread-count` | any | число непрочитанных |
+| POST | `/notifications/:id/read` | any | отметить одно прочитанным |
+| POST | `/notifications/read-all` | any | отметить все прочитанными |
+| DELETE | `/notifications/:id` | any | удалить уведомление |
+
+Чат работает по REST без WebSocket: клиент опрашивает список диалогов и сообщения.
+Типы уведомлений: `VACANCY_MATCH`, `APPLICATION_STATUS`, `MESSAGE`, `REVIEW`,
+`VERIFICATION`, `DISPUTE`.
+
+### Отзывы, верификация, споры и заработок
+
+| Метод | Путь | Доступ | Описание |
+| --- | --- | --- | --- |
+| POST | `/applications/:id/reviews` | участник | отзыв после `COMPLETED`, по одному от каждой стороны |
+| GET | `/applications/:id/reviews` | участник | отзывы по отклику |
+| GET | `/companies/:id/reviews` | public | публичные отзывы и средняя оценка компании |
+| GET | `/companies/me/reviews` | employer | отзывы обо мне |
+| GET | `/candidates/me/reviews` | candidate | отзывы обо мне |
+| GET | `/candidates/:id/reviews` | employer | отзывы о соискателе |
+| GET | `/companies/:id` | public | публичная карточка компании со счётчиком вакансий |
+| GET | `/companies/me/verification` | employer | статус верификации и последняя заявка |
+| POST | `/companies/me/verification` | employer | подать заявку на верификацию |
+| GET | `/admin/verifications` | admin | заявки на верификацию, фильтр `status` |
+| GET | `/admin/verifications/:id` | admin | карточка заявки |
+| PATCH | `/admin/verifications/:id` | admin | подтвердить или отклонить |
+| POST | `/disputes` | участник | открыть спор по отклику `INVITED` / `COMPLETED` |
+| GET | `/disputes/me` | участник | мои споры, фильтр `status` |
+| GET | `/disputes/:id` | участник / admin | карточка спора |
+| GET | `/disputes/:id/messages` | участник | обсуждение без внутренних заметок |
+| POST | `/disputes/:id/messages` | участник | сообщение в спор |
+| GET | `/admin/disputes` | admin | все споры, фильтр `status` |
+| GET | `/admin/disputes/:id` | admin | карточка спора |
+| GET | `/admin/disputes/:id/messages` | admin | все сообщения, включая внутренние |
+| POST | `/admin/disputes/:id/messages` | admin | сообщение или внутренняя заметка |
+| PATCH | `/admin/disputes/:id` | admin | взять в работу, решить или отклонить |
+| GET | `/candidates/me/earnings` | candidate | план заработка за период `from`–`to` |
+| POST | `/candidates/me/earnings` | candidate | добавить ручную запись о смене |
+| PATCH | `/candidates/me/earnings/:id` | candidate | изменить ручную запись |
+| DELETE | `/candidates/me/earnings/:id` | candidate | удалить ручную запись |
 
 ### Формат ошибок
 
@@ -386,6 +451,8 @@ npm run format            # Prettier
   затем проверяет график.
 - Refresh-токены хранятся SHA-256 хешем и ротируются; logout отзывает токен.
 - Нет подтверждения email, восстановления пароля и загрузки файлов.
+- Чат и уведомления работают по REST с опросом, без WebSocket и push.
+- Верификация компании анкетная: ИНН, ОГРН и контакты, без прикрепления документов.
 - Администратор создаётся только через seed.
 - Блокировка пользователя отзывает его refresh-токены и сразу запрещает access-токены.
 - HTTPS-стенд использует внутренний CA Caddy; для продакшена достаточно указать

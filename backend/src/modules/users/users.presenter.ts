@@ -1,4 +1,4 @@
-import { Company, CompanyStatus, Role, UserStatus } from '@prisma/client';
+import { Company, CompanyStatus, Role, UserStatus, VerificationStatus } from '@prisma/client';
 import { kopecksToRubles } from '../../common/utils/money';
 import { TimeOfDay } from '../matching/domain/time-of-day';
 import { dayLabel } from '../matching/domain/day-of-week';
@@ -32,6 +32,9 @@ export interface CompanyResponse {
   address: string;
   description: string | null;
   status: CompanyStatus;
+  verificationStatus: VerificationStatus;
+  isVerified: boolean;
+  verifiedAt: Date | null;
 }
 
 export interface UserResponse {
@@ -94,6 +97,9 @@ export class CompanyPresenter {
       address: company.address,
       description: company.description,
       status: company.status,
+      verificationStatus: company.verificationStatus,
+      isVerified: company.verificationStatus === VerificationStatus.VERIFIED,
+      verifiedAt: company.verifiedAt,
     };
   }
 }

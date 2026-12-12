@@ -120,6 +120,7 @@ export class AdminService {
     const { items, total } = await this.admin.findCompanies(
       {
         status: query.status,
+        verificationStatus: query.verificationStatus,
         search: query.search?.trim(),
       },
       query.skip,

@@ -13,8 +13,8 @@ import { ApplicationStatus, Role } from '@prisma/client';
 import { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { Roles } from '../../common/decorators/roles.decorator';
-import { PaginationQueryDto } from '../../common/dto/pagination.dto';
 import { ApplicationService } from './application.service';
+import { ApplicationFilterQueryDto } from './dto/application.dto';
 
 @ApiTags('Отклики')
 @ApiBearerAuth()
@@ -25,8 +25,15 @@ export class ApplicationController {
   @Get('me')
   @Roles(Role.CANDIDATE)
   @ApiOperation({ summary: 'История моих откликов' })
-  listMine(@CurrentUser() user: AuthenticatedUser, @Query() query: PaginationQueryDto) {
+  listMine(@CurrentUser() user: AuthenticatedUser, @Query() query: ApplicationFilterQueryDto) {
     return this.applicationService.listMine(user.id, query);
+  }
+
+  @Get('inbox')
+  @Roles(Role.EMPLOYER)
+  @ApiOperation({ summary: 'Все отклики на вакансии компании' })
+  inbox(@CurrentUser() user: AuthenticatedUser, @Query() query: ApplicationFilterQueryDto) {
+    return this.applicationService.listForEmployer(user.id, query);
   }
 
   @Get(':id')
@@ -63,5 +70,16 @@ export class ApplicationController {
   @ApiOperation({ summary: 'Отказать соискателю' })
   reject(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: AuthenticatedUser) {
     return this.applicationService.decide(user.id, id, ApplicationStatus.REJECTED);
+  }
+
+  @Post(':id/complete')
+  @Roles(Role.EMPLOYER)
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Отметить работу выполненной',
+    description: 'После этого обе стороны могут оставить отзыв.',
+  })
+  complete(@Param('id', new ParseUUIDPipe()) id: string, @CurrentUser() user: AuthenticatedUser) {
+    return this.applicationService.complete(user.id, id);
   }
 }

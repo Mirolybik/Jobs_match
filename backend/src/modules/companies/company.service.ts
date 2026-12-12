@@ -17,6 +17,19 @@ export class CompanyService {
     return CompanyPresenter.toResponse(await this.requireByOwner(ownerId));
   }
 
+  /** Публичная карточка компании для страницы работодателя. */
+  async getPublicById(companyId: string): Promise<CompanyResponse & { publishedVacancyCount: number }> {
+    const company = await this.companies.findById(companyId);
+    if (!company || company.status !== CompanyStatus.ACTIVE) {
+      throw new NotFoundError('Компания не найдена');
+    }
+
+    return {
+      ...CompanyPresenter.toResponse(company),
+      publishedVacancyCount: await this.companies.countPublishedVacancies(company.id),
+    };
+  }
+
   async create(ownerId: string, dto: CreateCompanyDto): Promise<CompanyResponse> {
     if (await this.companies.findByOwnerId(ownerId)) {
       throw new ConflictError('У работодателя уже есть компания');

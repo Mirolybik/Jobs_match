@@ -79,10 +79,40 @@ export class ApplicationRepository {
 
   async findByCandidate(
     candidateId: string,
+    status: ApplicationStatus | undefined,
     skip: number,
     take: number,
   ): Promise<{ items: ApplicationWithDetails[]; total: number }> {
-    const where: Prisma.ApplicationWhereInput = { candidateId };
+    const where: Prisma.ApplicationWhereInput = {
+      candidateId,
+      ...(status ? { status } : {}),
+    };
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.application.findMany({
+        where,
+        include: APPLICATION_DETAILS_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      this.prisma.application.count({ where }),
+    ]);
+
+    return { items, total };
+  }
+
+  /** Все отклики на вакансии компании работодателя — единый «входящий» список. */
+  async findByCompanyOwner(
+    ownerId: string,
+    status: ApplicationStatus | undefined,
+    skip: number,
+    take: number,
+  ): Promise<{ items: ApplicationWithDetails[]; total: number }> {
+    const where: Prisma.ApplicationWhereInput = {
+      vacancy: { company: { ownerId } },
+      ...(status ? { status } : {}),
+    };
 
     const [items, total] = await this.prisma.$transaction([
       this.prisma.application.findMany({
@@ -150,6 +180,38 @@ export class ApplicationRepository {
           actorId: actor.id,
           actorRole: actor.role,
           comment: comment ?? null,
+        },
+      });
+
+      return updated;
+    });
+  }
+
+  /** Завершение работы: работодатель отмечает, что смена/проект выполнены. */
+  complete(
+    id: string,
+    completedAt: Date,
+    actor: ApplicationActor,
+    previousStatus: ApplicationStatus,
+  ): Promise<ApplicationWithDetails> {
+    return this.prisma.$transaction(async (transaction) => {
+      const updated = await transaction.application.update({
+        where: { id },
+        data: {
+          status: ApplicationStatus.COMPLETED,
+          completedAt,
+          decidedAt: completedAt,
+        },
+        include: APPLICATION_DETAILS_INCLUDE,
+      });
+
+      await transaction.applicationStatusEvent.create({
+        data: {
+          applicationId: id,
+          status: ApplicationStatus.COMPLETED,
+          previousStatus,
+          actorId: actor.id,
+          actorRole: actor.role,
         },
       });
 

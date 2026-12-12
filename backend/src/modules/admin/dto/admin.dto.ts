@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CompanyStatus, Role, UserStatus } from '@prisma/client';
+import { CompanyStatus, Role, UserStatus, VerificationStatus } from '@prisma/client';
 import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PaginationQueryDto } from '../../../common/dto/pagination.dto';
 
@@ -32,6 +32,11 @@ export class AdminCompanyQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(CompanyStatus)
   status?: CompanyStatus;
+
+  @ApiPropertyOptional({ enum: VerificationStatus })
+  @IsOptional()
+  @IsEnum(VerificationStatus)
+  verificationStatus?: VerificationStatus;
 
   @ApiPropertyOptional({ description: 'Поиск по названию' })
   @IsOptional()

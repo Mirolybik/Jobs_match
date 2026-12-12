@@ -27,6 +27,7 @@ export interface VacancyWriteInput {
 
 export interface PublishedVacancyFilters {
   city?: string;
+  companyId?: string;
   minHourlyRateKopecks?: number;
   search?: string;
   dayOfWeek?: number;
@@ -54,6 +55,7 @@ export class VacancyRepository {
         ...(filters.city
           ? { city: { equals: filters.city, mode: Prisma.QueryMode.insensitive } }
           : {}),
+        ...(filters.companyId ? { companyId: filters.companyId } : {}),
         ...(filters.minHourlyRateKopecks !== undefined
           ? { hourlyRateKopecks: { gte: filters.minHourlyRateKopecks } }
           : {}),
