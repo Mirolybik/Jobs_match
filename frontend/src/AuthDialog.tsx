@@ -2,6 +2,8 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, setSession } from './api';
 import type { Session, User } from './types';
+import { DEMO_ACCOUNTS } from './demo-accounts';
+import { roleName } from './utils';
 import { errorMessage } from './utils';
 import { Alert, Button, Field, Modal } from './ui';
 
@@ -189,18 +191,14 @@ export function AuthDialog({
           <details className="demo-logins">
             <summary>Тестовые аккаунты для демонстрации</summary>
             <div className="demo-buttons">
-              {[
-                { label: 'Соискатель', email: 'anna@jobsmatch.ru', password: 'Candidate123' },
-                { label: 'Работодатель', email: 'hr@ritm.ru', password: 'Employer123' },
-                { label: 'Администратор', email: 'admin@jobsmatch.ru', password: 'Admin12345' },
-              ].map((account) => (
+              {DEMO_ACCOUNTS.map((account) => (
                 <Button
                   key={account.email}
                   variant="ghost"
                   disabled={busy}
                   onClick={() => submit(undefined, account)}
                 >
-                  {account.label}
+                  {roleName(account.role)}
                 </Button>
               ))}
             </div>

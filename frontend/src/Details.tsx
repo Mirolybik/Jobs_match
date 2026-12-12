@@ -17,7 +17,11 @@ import {
   useResource,
   useToast,
 } from './ui';
-import { Link } from './router';
+import { Link, navigate } from './router';
+import { FavoriteButton, Verified, useCommunity } from './CommunityContext';
+import { community } from './community-api';
+import { ApplicationReviews, CompanyReviewsDialog, ReviewsPage } from './ReviewPages';
+import { CreateDisputeDialog } from './DisputePages';
 import { WeekTimeline, ResponseTimeline } from './MatchVisuals';
 
 export function MatchDetails({
@@ -100,7 +104,8 @@ export function VacancyDetails({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [sent, setSent] = useState(false),
-    [confirmApply, setConfirmApply] = useState(false);
+    [confirmApply, setConfirmApply] = useState(false),
+    [companyReviews, setCompanyReviews] = useState(false);
   const v = result.data;
   const apply = async () => {
     setBusy(true);
@@ -132,12 +137,23 @@ export function VacancyDetails({
             <div className="detail-company">
               <CompanyMark name={v.company.name} large />
               <div>
-                <p>{v.company.name}</p>
+                <p>
+                  {v.company.name} <Verified company={v.company} />
+                </p>
+                <button className="text-link" onClick={() => setCompanyReviews(true)}>
+                  Отзывы о компании ↗
+                </button>
                 <span className="muted">{v.city}</span>
               </div>
               {user?.role === 'CANDIDATE' && <MatchBadge vacancy={v} />}
             </div>
-            <h2 className="detail-title">{v.title}</h2>
+            <div className="spread">
+              <h2 className="detail-title">{v.title}</h2>
+              {user?.role === 'CANDIDATE' && <FavoriteButton id={v.id} />}
+            </div>
+            {companyReviews && (
+              <CompanyReviewsDialog id={v.company.id} onClose={() => setCompanyReviews(false)} />
+            )}
             <div className="detail-stats">
               <div>
                 <strong>
@@ -224,7 +240,9 @@ export function VacancyDetails({
               </section>
             )}
             {error && <Alert>{error}</Alert>}
-            {sent || applied ? (
+            {v.status !== 'PUBLISHED' ? (
+              <Alert tone="info">Эта вакансия больше не принимает отклики.</Alert>
+            ) : sent || applied ? (
               <Alert tone="success">
                 Вы уже откликнулись на эту вакансию. Решение компании появится в разделе «Мои
                 отклики».
@@ -283,6 +301,9 @@ export function ApplicationDetails({
   const [action, setAction] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const { refreshCounts } = useCommunity();
+  const [dispute, setDispute] = useState(false);
+  const [candidateReviews, setCandidateReviews] = useState(false);
   const a = result.data;
   const perform = async (verb: string) => {
     setBusy(true);
@@ -294,10 +315,13 @@ export function ApplicationDetails({
           ? 'Приглашение отправлено'
           : verb === 'reject'
             ? 'Решение сохранено'
-            : 'Отклик отозван',
+            : verb === 'complete'
+              ? 'Работа отмечена выполненной'
+              : 'Отклик отозван',
       );
       result.retry();
       onChanged();
+      refreshCounts();
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -334,6 +358,7 @@ export function ApplicationDetails({
               </Badge>
             </div>
             <h2 className="detail-title">{a.vacancy.title}</h2>
+            <Verified company={a.vacancy.company} />
             <ResponseTimeline application={a} />
             {a.responseOverdue && (
               <Alert tone="info">Срок ответа истёк. Компания пока не приняла решение.</Alert>
@@ -344,6 +369,10 @@ export function ApplicationDetails({
                   <span className="eyebrow">Соискатель</span>
                   <h3>{a.candidate.fullName}</h3>
                   <p>{a.candidate.city}</p>
+                  <button className="text-link" onClick={() => setCandidateReviews((v) => !v)}>
+                    {candidateReviews ? 'Скрыть отзывы' : 'Отзывы о соискателе ↗'}
+                  </button>
+                  {candidateReviews && <ReviewsPage candidateId={a.candidate.id} embedded />}
                   {a.candidate.about && <p>{a.candidate.about}</p>}
                 </div>
                 <div>
@@ -427,8 +456,49 @@ export function ApplicationDetails({
                 )}
               </div>
             </section>
+            <ApplicationReviews
+              applicationId={id}
+              canReview={!!a.canReview}
+              onChanged={() => {
+                result.retry();
+                onChanged();
+              }}
+            />
             {error && <Alert>{error}</Alert>}
             <div className="button-row">
+              {user?.role === 'EMPLOYER' && a.canComplete && (
+                <Button busy={busy} onClick={() => setAction('complete')}>
+                  Работа выполнена
+                </Button>
+              )}
+              {user?.role !== 'ADMIN' && ['PENDING', 'INVITED', 'COMPLETED'].includes(a.status) && (
+                <Button
+                  variant="ghost"
+                  busy={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    setError('');
+                    try {
+                      const c = await community.openConversation(id);
+                      navigate(`/messages/${c.id}`);
+                    } catch (e) {
+                      setError(errorMessage(e));
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  Написать
+                </Button>
+              )}
+              {user?.role !== 'ADMIN' && ['INVITED', 'COMPLETED'].includes(a.status) && (
+                <Button variant="ghost" onClick={() => setDispute(true)}>
+                  Открыть спор
+                </Button>
+              )}
+              {dispute && (
+                <CreateDisputeDialog applicationId={id} onClose={() => setDispute(false)} />
+              )}
               {user?.role === 'EMPLOYER' && a.canDecide && (
                 <>
                   <Button busy={busy} onClick={() => perform('invite')}>
@@ -452,13 +522,21 @@ export function ApplicationDetails({
             </div>
             {action && (
               <Confirm
-                title={action === 'withdraw' ? 'Отозвать отклик?' : 'Отказать соискателю?'}
+                title={
+                  action === 'complete'
+                    ? 'Отметить работу выполненной?'
+                    : action === 'withdraw'
+                      ? 'Отозвать отклик?'
+                      : 'Отказать соискателю?'
+                }
                 onClose={() => setAction('')}
                 onConfirm={() => perform(action)}
               >
-                {action === 'withdraw'
-                  ? 'Компания увидит, что вы отозвали отклик. Повторно откликнуться на эту вакансию не получится.'
-                  : 'Соискатель увидит отказ в своём кабинете. Изменить это решение через сервис нельзя.'}
+                {action === 'complete'
+                  ? 'После подтверждения обе стороны смогут оставить отзыв. Завершение работы нельзя отменить через сервис.'
+                  : action === 'withdraw'
+                    ? 'Компания увидит, что вы отозвали отклик. Повторно откликнуться на эту вакансию не получится.'
+                    : 'Соискатель увидит отказ в своём кабинете. Изменить это решение через сервис нельзя.'}
               </Confirm>
             )}
           </div>

@@ -10,6 +10,14 @@ import { CustomCursor, ThemeToggle } from './Appearance';
 import { Landing, productLinks } from './Landing';
 import { Catalog } from './Catalog';
 import { Workspace } from './Workspace';
+import { OverviewPage } from './OverviewPage';
+import { CommunityProvider } from './CommunityContext';
+import { FavoritesPage } from './FavoritesPage';
+import { EarningsPage } from './EarningsPage';
+import { MessagesPage, NotificationsPage } from './CommunicationPages';
+import { ReviewsPage } from './ReviewPages';
+import { VerificationPage, AdminVerifications } from './VerificationPages';
+import { DisputesPage } from './DisputePages';
 import { VacancyDetails, ApplicationDetails } from './Details';
 import {
   ApplicationsPage,
@@ -231,9 +239,10 @@ function AppContent() {
     [revision, setRevision] = useState(0);
   const [vacancyId, setVacancyId] = useState<string | null>(null),
     [applicationId, setApplicationId] = useState<string | null>(null),
-    [complaint, setComplaint] = useState<{ vacancyId?: string; applicationId?: string } | null>(
-      null,
-    ),
+    [complaint, setComplaint] = useState<{
+      vacancyId?: string;
+      applicationId?: string;
+    } | null>(null),
     [selectedVacancy, setSelectedVacancy] = useState('');
   const changed = () => setRevision((r) => r + 1);
   useEffect(() => {
@@ -276,6 +285,56 @@ function AppContent() {
   let page: React.ReactNode;
   if (path === '/')
     page = <Landing onAuth={(mode) => (user ? navigate(homeForRole(user.role)) : setAuth(mode))} />;
+  else if (path === '/overview')
+    page = protectedView(['CANDIDATE', 'EMPLOYER', 'ADMIN'], <OverviewPage key={user?.id} />);
+  else if (path === '/favorites')
+    page = protectedView('CANDIDATE', <FavoritesPage onOpen={setVacancyId} />);
+  else if (path === '/earnings') page = protectedView('CANDIDATE', <EarningsPage />);
+  else if (path === '/reviews')
+    page = protectedView(['CANDIDATE', 'EMPLOYER'], <ReviewsPage key={user?.id} />);
+  else if (path === '/verification') page = protectedView('EMPLOYER', <VerificationPage />);
+  else if (path === '/messages' || path.startsWith('/messages/'))
+    page = protectedView(['CANDIDATE', 'EMPLOYER'], <MessagesPage id={path.split('/')[2]} />);
+  else if (path === '/notifications')
+    page = protectedView(['CANDIDATE', 'EMPLOYER', 'ADMIN'], <NotificationsPage />);
+  else if (path === '/disputes' || path.startsWith('/disputes/'))
+    page = protectedView(['CANDIDATE', 'EMPLOYER'], <DisputesPage id={path.split('/')[2]} />);
+  else if (path === '/admin/disputes' || path.startsWith('/admin/disputes/'))
+    page = protectedView('ADMIN', <DisputesPage id={path.split('/')[3]} />);
+  else if (path === '/admin/verifications' || path.startsWith('/admin/verifications/'))
+    page = protectedView('ADMIN', <AdminVerifications id={path.split('/')[3]} />);
+  else if (path.startsWith('/activity/applications/'))
+    page = protectedView(
+      ['CANDIDATE', 'EMPLOYER', 'ADMIN'],
+      <ApplicationDetails
+        key={path}
+        id={path.split('/')[3]}
+        onClose={() =>
+          navigate(
+            user?.role === 'EMPLOYER'
+              ? '/employer/applications'
+              : user?.role === 'ADMIN'
+                ? '/admin/disputes'
+                : '/applications',
+          )
+        }
+        onChanged={changed}
+        onComplaint={(id) => setComplaint({ applicationId: id })}
+      />,
+    );
+  else if (path.startsWith('/vacancies/'))
+    page = protectedView(
+      ['CANDIDATE', 'ADMIN'],
+      <VacancyDetails
+        key={path}
+        id={path.split('/')[2]}
+        applied={appliedIds.has(path.split('/')[2])}
+        onClose={() => navigate('/vacancies')}
+        onAuth={() => setAuth('login')}
+        onChanged={changed}
+        onComplaint={(id) => setComplaint({ vacancyId: id })}
+      />,
+    );
   else if (path === '/vacancies')
     page = protectedView(
       'CANDIDATE',
@@ -366,8 +425,17 @@ function AppContent() {
       ) : (
         <>
           <Header onAuth={(mode) => setAuth(mode || 'login')} />
-          <main className={`container ${path === '/' ? 'catalog-page' : 'workspace-page'}`} id="main-content">
-            {booting ? <div className="boot-loading"><Skeleton /></div> : page}
+          <main
+            className={`container ${path === '/' ? 'catalog-page' : 'workspace-page'}`}
+            id="main-content"
+          >
+            {booting ? (
+              <div className="boot-loading">
+                <Skeleton />
+              </div>
+            ) : (
+              page
+            )}
           </main>
           <Footer />
         </>
@@ -409,7 +477,9 @@ export default function App() {
   return (
     <AuthProvider>
       <ToastProvider>
-        <AppContent />
+        <CommunityProvider>
+          <AppContent />
+        </CommunityProvider>
       </ToastProvider>
     </AuthProvider>
   );

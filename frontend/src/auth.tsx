@@ -31,11 +31,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 }
 export const useAuth = () => useContext(AuthContext);
-export const homeForRole = (role?: string) =>
-  role === 'EMPLOYER'
-    ? '/employer'
-    : role === 'ADMIN'
-      ? '/admin/complaints'
-      : role === 'CANDIDATE'
-        ? '/vacancies'
-        : '/';
+export const homeForRole = (role?: string) => (role ? '/overview' : '/');

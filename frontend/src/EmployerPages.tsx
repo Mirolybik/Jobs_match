@@ -31,6 +31,8 @@ import {
   useResource,
   useToast,
 } from './ui';
+import { Link } from './router';
+import { Verified } from './CommunityContext';
 import { ScheduleEditor } from './ScheduleEditor';
 
 export function EmployerVacancies({
@@ -86,12 +88,26 @@ export function EmployerVacancies({
           администратором.
         </Alert>
       )}
-      {result.data && <div className="workspace-metrics" aria-label="Обзор вакансий">
-        <div><span>Все вакансии</span><strong>{result.data.length}</strong></div>
-        <div><span>Опубликованы</span><strong>{result.data.filter(v => v.status === 'PUBLISHED').length}</strong></div>
-        <div><span>Черновики</span><strong>{result.data.filter(v => v.status === 'DRAFT').length}</strong></div>
-        <div><span>Всего откликов</span><strong>{result.data.reduce((sum, v) => sum + (v.applicationCount || 0), 0)}</strong></div>
-      </div>}
+      {result.data && (
+        <div className="workspace-metrics" aria-label="Обзор вакансий">
+          <div>
+            <span>Все вакансии</span>
+            <strong>{result.data.length}</strong>
+          </div>
+          <div>
+            <span>Опубликованы</span>
+            <strong>{result.data.filter((v) => v.status === 'PUBLISHED').length}</strong>
+          </div>
+          <div>
+            <span>Черновики</span>
+            <strong>{result.data.filter((v) => v.status === 'DRAFT').length}</strong>
+          </div>
+          <div>
+            <span>Всего откликов</span>
+            <strong>{result.data.reduce((sum, v) => sum + (v.applicationCount || 0), 0)}</strong>
+          </div>
+        </div>
+      )}
       <div className="tabs-row">
         {[
           ['ALL', 'Все вакансии'],
@@ -429,16 +445,19 @@ export function EmployerApplications({
     [user?.id, revision],
   );
   const applications = useResource(
-    async (signal) => {
-      const vs = selected
-        ? [selected]
-        : (await allPages<Vacancy>('/vacancies/mine', {}, signal)).map((v) => v.id);
-      const groups = await Promise.all(
-        vs.map((id) => allPages<Application>(`/vacancies/${id}/applications`, {}, signal)),
-      );
-      return groups.flat().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    },
-    [selected, user?.id, revision],
+    (signal) =>
+      selected
+        ? allPages<Application>(
+            `/vacancies/${selected}/applications`,
+            { status: filter === 'ALL' ? '' : filter },
+            signal,
+          )
+        : allPages<Application>(
+            '/applications/inbox',
+            { status: filter === 'ALL' ? '' : filter },
+            signal,
+          ),
+    [selected, filter, user?.id, revision],
   );
   const rows = (applications.data || []).filter((a) => filter === 'ALL' || a.status === filter);
   return (
@@ -459,6 +478,7 @@ export function EmployerApplications({
           <option value="ALL">Все отклики</option>
           <option value="PENDING">Ожидают решения</option>
           <option value="INVITED">Приглашения</option>
+          <option value="COMPLETED">Работа выполнена</option>
           <option value="REJECTED">Отказы</option>
           <option value="WITHDRAWN">Отозваны</option>
         </Select>
@@ -497,7 +517,7 @@ export function EmployerApplications({
               <div className="application-status">
                 <Badge
                   tone={
-                    a.status === 'INVITED'
+                    a.status === 'INVITED' || a.status === 'COMPLETED'
                       ? 'match'
                       : a.status === 'REJECTED'
                         ? 'mismatch'
@@ -540,7 +560,10 @@ export function CompanyPage() {
     setError('');
     try {
       if (c)
-        await patch('/companies/me', { ...form, description: form.description.trim() || null });
+        await patch('/companies/me', {
+          ...form,
+          description: form.description.trim() || null,
+        });
       else
         await post('/companies', {
           ...form,
@@ -606,6 +629,13 @@ export function CompanyPage() {
             <h3>Аккаунт работодателя</h3>
           </div>
           <p>{user!.email}</p>
+          {c && <Verified company={c} />}
+          <Link className="button button-ghost" to="/verification">
+            Верификация компании
+          </Link>
+          <Link className="text-link" to="/reviews">
+            Отзывы о компании ↗
+          </Link>
           <Badge tone={c?.status === 'SUSPENDED' ? 'mismatch' : 'match'}>
             {c?.status === 'SUSPENDED' ? 'Публикации приостановлены' : 'Компания активна'}
           </Badge>

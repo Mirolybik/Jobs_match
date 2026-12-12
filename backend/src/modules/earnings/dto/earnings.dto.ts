@@ -10,7 +10,6 @@ import {
   Max,
   MaxLength,
   Min,
-  MinLength,
 } from 'class-validator';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -67,7 +66,6 @@ export class CreateEarningsEntryDto {
   @ApiPropertyOptional({ example: 'Подработка в кофейне' })
   @IsOptional()
   @IsString()
-  @MinLength(1)
   @MaxLength(500)
   note?: string;
 
