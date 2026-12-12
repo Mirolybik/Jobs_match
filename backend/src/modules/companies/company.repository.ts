@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Company, Prisma } from '@prisma/client';
+import { Company, Prisma, VacancyStatus, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { CreateCompanyDto, UpdateCompanyDto } from './dto/company.dto';
 
@@ -36,5 +36,22 @@ export class CompanyRepository {
     };
 
     return this.prisma.company.update({ where: { id: companyId }, data });
+  }
+
+  updateVerificationStatus(
+    companyId: string,
+    status: VerificationStatus,
+    verifiedAt: Date | null,
+  ): Promise<Company> {
+    return this.prisma.company.update({
+      where: { id: companyId },
+      data: { verificationStatus: status, verifiedAt },
+    });
+  }
+
+  countPublishedVacancies(companyId: string): Promise<number> {
+    return this.prisma.vacancy.count({
+      where: { companyId, status: VacancyStatus.PUBLISHED },
+    });
   }
 }

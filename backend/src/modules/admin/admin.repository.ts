@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CompanyStatus, Prisma, UserStatus } from '@prisma/client';
+import { CompanyStatus, Prisma, UserStatus, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 
 export const ADMIN_USER_INCLUDE = {
@@ -25,6 +25,7 @@ export interface AdminUserFilters {
 
 export interface AdminCompanyFilters {
   status?: CompanyStatus;
+  verificationStatus?: VerificationStatus;
   search?: string;
 }
 
@@ -103,6 +104,9 @@ export class AdminRepository {
   ): Promise<{ items: AdminCompanyEntity[]; total: number }> {
     const where: Prisma.CompanyWhereInput = {
       ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.verificationStatus
+        ? { verificationStatus: filters.verificationStatus }
+        : {}),
       ...(filters.search
         ? { name: { contains: filters.search, mode: Prisma.QueryMode.insensitive } }
         : {}),

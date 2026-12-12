@@ -14,6 +14,7 @@ import { ApplicationStatusPolicy } from './domain/application-status-policy';
 const STATUS_LABELS: Readonly<Record<ApplicationStatus, string>> = {
   [ApplicationStatus.PENDING]: 'Ожидает решения',
   [ApplicationStatus.INVITED]: 'Приглашение',
+  [ApplicationStatus.COMPLETED]: 'Работа завершена',
   [ApplicationStatus.REJECTED]: 'Отказ',
   [ApplicationStatus.WITHDRAWN]: 'Отклик отозван',
 };
@@ -47,6 +48,7 @@ export interface ApplicationResponse {
   createdAt: Date;
   deadlineAt: Date;
   decidedAt: Date | null;
+  completedAt: Date | null;
   snapshot: Record<string, unknown>;
   vacancy: ApplicationVacancySummary;
   candidate?: CandidateProfileResponse & { email: string };
@@ -54,6 +56,8 @@ export interface ApplicationResponse {
   history?: StatusHistoryEntryResponse[];
   canWithdraw?: boolean;
   canDecide?: boolean;
+  canComplete?: boolean;
+  canReview?: boolean;
 }
 
 export interface ApplicationPresenterOptions {
@@ -81,6 +85,7 @@ export class ApplicationPresenter {
       createdAt: application.createdAt,
       deadlineAt: application.deadlineAt,
       decidedAt: application.decidedAt,
+      completedAt: application.completedAt,
       snapshot: snapshot.toResponse(),
       vacancy: {
         id: application.vacancy.id,
@@ -95,9 +100,12 @@ export class ApplicationPresenter {
         ? {
             candidate: CandidatePresenter.toEmployerResponse(application.candidate),
             canDecide: ApplicationStatusPolicy.canBeDecided(application.status),
+            canComplete: ApplicationStatusPolicy.canBeCompleted(application.status),
+            canReview: application.status === ApplicationStatus.COMPLETED,
           }
         : {
             canWithdraw: ApplicationStatusPolicy.canWithdraw(application.status),
+            canReview: application.status === ApplicationStatus.COMPLETED,
           }),
       ...(options.match ? { match: options.match.toJSON() } : {}),
       ...(options.history ? { history: ApplicationPresenter.historyToResponse(options.history) } : {}),

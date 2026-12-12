@@ -1,11 +1,15 @@
 import 'dotenv/config';
 import {
   ApplicationStatus,
+  DisputeStatus,
+  EarningsEntryStatus,
+  NotificationType,
   Prisma,
   PrismaClient,
   Role,
   UserStatus,
   VacancyStatus,
+  VerificationStatus,
 } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 
@@ -67,6 +71,10 @@ async function upsertEmployer(
     address: string;
     description?: string;
   },
+  verification?: {
+    verificationStatus?: VerificationStatus;
+    verifiedAt?: Date | null;
+  },
 ) {
   const user = await prisma.user.upsert({
     where: { email },
@@ -76,8 +84,11 @@ async function upsertEmployer(
 
   const existing = await prisma.company.findUnique({ where: { ownerId: user.id } });
   return existing
-    ? prisma.company.update({ where: { id: existing.id }, data: company })
-    : prisma.company.create({ data: { ownerId: user.id, ...company } });
+    ? prisma.company.update({
+        where: { id: existing.id },
+        data: { ...company, ...verification },
+      })
+    : prisma.company.create({ data: { ownerId: user.id, ...company, ...verification } });
 }
 
 async function upsertVacancy(
@@ -205,6 +216,7 @@ async function upsertApplication(
       snapshotTakenAt: takenAt,
       deadlineAt,
       ...(status !== ApplicationStatus.PENDING ? { decidedAt: new Date() } : {}),
+      ...(status === ApplicationStatus.COMPLETED ? { completedAt: new Date() } : {}),
     },
   });
 
@@ -217,6 +229,45 @@ async function upsertApplication(
   );
 
   return application;
+}
+
+async function ensureConversation(
+  applicationId: string,
+  candidateId: string,
+  companyId: string,
+  candidateUserId: string,
+  employerUserId: string,
+): Promise<void> {
+  const conversation = await prisma.conversation.upsert({
+    where: { applicationId },
+    update: {},
+    create: { applicationId, candidateId, companyId },
+  });
+
+  const messages = await prisma.message.count({ where: { conversationId: conversation.id } });
+  if (messages > 0) {
+    return;
+  }
+
+  await prisma.message.createMany({
+    data: [
+      {
+        conversationId: conversation.id,
+        senderId: candidateUserId,
+        body: 'Здравствуйте! Подтверждаю выход в субботу.',
+      },
+      {
+        conversationId: conversation.id,
+        senderId: employerUserId,
+        body: 'Отлично, ждём вас к 10:00. Возьмите документы.',
+      },
+    ],
+  });
+
+  await prisma.conversation.update({
+    where: { id: conversation.id },
+    data: { lastMessageAt: new Date() },
+  });
 }
 
 async function main(): Promise<void> {
@@ -256,11 +307,35 @@ async function main(): Promise<void> {
     [slot(2, '18:00', '22:00'), slot(4, '18:00', '22:00'), slot(6, '10:00', '14:00')],
   );
 
-  const company = await upsertEmployer('hr@ritm.ru', employerHash, {
-    name: 'Кофейня «Ритм»',
+  const maria = await upsertCandidate(
+    'maria@jobsmatch.ru',
+    candidateHash,
+    {
+      fullName: 'Мария Кузнецова',
+      city: 'Москва',
+      about: 'Продавец с опытом работы в рознице',
+      minHourlyRateKopecks: 32_000,
+    },
+    [slot(3, '12:00', '17:00')],
+  );
+
+  const company = await upsertEmployer(
+    'hr@ritm.ru',
+    employerHash,
+    {
+      name: 'Кофейня «Ритм»',
+      city: 'Москва',
+      address: 'ул. Тверская, 12',
+      description: 'Кофейня в центре города',
+    },
+    { verificationStatus: VerificationStatus.VERIFIED, verifiedAt: new Date() },
+  );
+
+  const bakery = await upsertEmployer('hr@utro.ru', employerHash, {
+    name: 'Пекарня «Утро»',
     city: 'Москва',
-    address: 'ул. Тверская, 12',
-    description: 'Кофейня в центре города',
+    address: 'ул. Покровка, 8',
+    description: 'Свежая выпечка и кофе с 7 утра',
   });
 
   const barista = await upsertVacancy(company.id, {
@@ -311,13 +386,150 @@ async function main(): Promise<void> {
     company.ownerId,
     ApplicationStatus.PENDING,
   );
-  await upsertApplication(
+  const olegApplication = await upsertApplication(
     courier,
     oleg.id,
     oleg.userId,
     company.ownerId,
     ApplicationStatus.INVITED,
   );
+  const mariaApplication = await upsertApplication(
+    seller,
+    maria.id,
+    maria.userId,
+    company.ownerId,
+    ApplicationStatus.COMPLETED,
+  );
+
+  // Верификация: у «Ритма» подтверждена, у «Утра» ждёт решения администратора.
+  const pendingVerification = await prisma.companyVerification.findFirst({
+    where: { companyId: bakery.id, status: VerificationStatus.PENDING },
+  });
+  if (!pendingVerification) {
+    await prisma.companyVerification.create({
+      data: {
+        companyId: bakery.id,
+        status: VerificationStatus.PENDING,
+        inn: '7701234567',
+        ogrn: '1157746123456',
+        contactName: 'Пётр Иванов',
+        contactPhone: '+7 999 765-43-21',
+        comment: 'Просим подтвердить компанию для публикации вакансий.',
+      },
+    });
+  }
+
+  // Отзывы после завершённой работы — по одному от каждой стороны.
+  await prisma.review.upsert({
+    where: {
+      applicationId_authorId: {
+        applicationId: mariaApplication.id,
+        authorId: maria.userId,
+      },
+    },
+    update: {},
+    create: {
+      applicationId: mariaApplication.id,
+      authorId: maria.userId,
+      authorRole: Role.CANDIDATE,
+      targetUserId: company.ownerId,
+      companyId: company.id,
+      rating: 5,
+      comment: 'Честные условия и выплата в день смены.',
+    },
+  });
+  await prisma.review.upsert({
+    where: {
+      applicationId_authorId: {
+        applicationId: mariaApplication.id,
+        authorId: company.ownerId,
+      },
+    },
+    update: {},
+    create: {
+      applicationId: mariaApplication.id,
+      authorId: company.ownerId,
+      authorRole: Role.EMPLOYER,
+      targetUserId: maria.userId,
+      candidateId: maria.id,
+      rating: 5,
+      comment: 'Пунктуальная и аккуратная сотрудница.',
+    },
+  });
+
+  // Диалог по принятому отклику.
+  await ensureConversation(
+    olegApplication.id,
+    oleg.id,
+    company.id,
+    oleg.userId,
+    company.ownerId,
+  );
+
+  // Планировщик заработка: ручная запись соискателя.
+  const manualEarning = await prisma.earningsEntry.findFirst({
+    where: { candidateId: anna.id, note: 'Подработка в кофейне' },
+  });
+  if (!manualEarning) {
+    const now = new Date();
+    await prisma.earningsEntry.create({
+      data: {
+        candidateId: anna.id,
+        workDate: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())),
+        startMinute: 18 * 60,
+        endMinute: 22 * 60,
+        minutes: 240,
+        hourlyRateKopecks: 40_000,
+        amountKopecks: 160_000,
+        note: 'Подработка в кофейне',
+        status: EarningsEntryStatus.RECEIVED,
+      },
+    });
+  }
+
+  // Избранные вакансии Анны.
+  for (const vacancy of [barista, seller]) {
+    await prisma.favoriteVacancy.upsert({
+      where: {
+        candidateId_vacancyId: { candidateId: anna.id, vacancyId: vacancy.id },
+      },
+      update: {},
+      create: { candidateId: anna.id, vacancyId: vacancy.id },
+    });
+  }
+
+  // Одно непрочитанное уведомление для демонстрации колокольчика.
+  const vacancyNotification = await prisma.notification.findFirst({
+    where: { userId: anna.userId, type: NotificationType.VACANCY_MATCH },
+  });
+  if (!vacancyNotification) {
+    await prisma.notification.create({
+      data: {
+        userId: anna.userId,
+        type: NotificationType.VACANCY_MATCH,
+        title: 'Новая вакансия по вашему графику',
+        body: 'Бариста — Кофейня «Ритм», Москва',
+        data: { vacancyId: barista.id },
+      },
+    });
+  }
+
+  // Открытый спор для демонстрации админского раздела.
+  const existingDispute = await prisma.dispute.findFirst({
+    where: { applicationId: olegApplication.id },
+  });
+  if (!existingDispute) {
+    await prisma.dispute.create({
+      data: {
+        applicationId: olegApplication.id,
+        initiatorId: oleg.userId,
+        initiatorRole: Role.CANDIDATE,
+        reason: 'Условия оплаты',
+        description: 'В вакансии указана одна ставка, а на смене предложили другую.',
+        status: DisputeStatus.OPEN,
+      },
+    });
+  }
 
   const existingComplaint = await prisma.complaint.findFirst({
     where: { authorId: anna.userId, vacancyId: seller.id, reason: 'Несовпадение условий' },
@@ -338,7 +550,9 @@ async function main(): Promise<void> {
   console.log('  admin@jobsmatch.ru / Admin12345');
   console.log('  anna@jobsmatch.ru / Candidate123');
   console.log('  oleg@jobsmatch.ru / Candidate123');
+  console.log('  maria@jobsmatch.ru / Candidate123');
   console.log('  hr@ritm.ru / Employer123');
+  console.log('  hr@utro.ru / Employer123');
 }
 
 main()

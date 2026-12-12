@@ -1,4 +1,4 @@
-import { CompanyStatus, Role, UserStatus } from '@prisma/client';
+import { CompanyStatus, Role, UserStatus, VerificationStatus } from '@prisma/client';
 import { AdminCompanyEntity, AdminUserEntity } from './admin.repository';
 
 export interface AdminUserResponse {
@@ -18,6 +18,8 @@ export interface AdminCompanyResponse {
   address: string;
   description: string | null;
   status: CompanyStatus;
+  verificationStatus: VerificationStatus;
+  verifiedAt: Date | null;
   createdAt: Date;
   owner: { id: string; email: string; status: UserStatus };
   vacancyCount: number;
@@ -44,6 +46,8 @@ export class AdminPresenter {
       address: company.address,
       description: company.description,
       status: company.status,
+      verificationStatus: company.verificationStatus,
+      verifiedAt: company.verifiedAt,
       createdAt: company.createdAt,
       owner: company.owner,
       vacancyCount: company._count.vacancies,

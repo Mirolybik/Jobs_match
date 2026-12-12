@@ -23,6 +23,13 @@ export class CandidateRepository {
     });
   }
 
+  findById(id: string): Promise<CandidateProfileWithAvailability | null> {
+    return this.prisma.candidateProfile.findUnique({
+      where: { id },
+      include: { availability: true },
+    });
+  }
+
   update(
     profileId: string,
     input: UpdateCandidateProfileInput,
