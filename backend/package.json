@@ -23,7 +23,8 @@
     "prisma:studio": "prisma studio",
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset --force",
-    "test:integration": "node --experimental-strip-types --test test/frontend-api.e2e.mjs"
+    "test:integration": "node --experimental-strip-types --test test/frontend-api.e2e.mjs",
+    "demo:check": "node prisma/demo-check.mjs"
   },
   "prisma": {
     "seed": "node --import tsx prisma/seed.ts"

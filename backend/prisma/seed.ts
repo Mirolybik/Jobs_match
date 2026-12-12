@@ -166,11 +166,23 @@ async function ensureStatusHistory(
     },
   ];
 
+  if (status === ApplicationStatus.COMPLETED)
+    events.push({
+      applicationId,
+      status: ApplicationStatus.INVITED,
+      previousStatus: ApplicationStatus.PENDING,
+      actorId: employerUserId,
+      actorRole: Role.EMPLOYER,
+      createdAt: new Date(createdAt.getTime() + 30 * 60 * 1000),
+    });
   if (status !== ApplicationStatus.PENDING) {
     events.push({
       applicationId,
       status,
-      previousStatus: ApplicationStatus.PENDING,
+      previousStatus:
+        status === ApplicationStatus.COMPLETED
+          ? ApplicationStatus.INVITED
+          : ApplicationStatus.PENDING,
       actorId: employerUserId,
       actorRole: Role.EMPLOYER,
       createdAt: new Date(createdAt.getTime() + 60 * 60 * 1000),
@@ -293,7 +305,12 @@ async function main(): Promise<void> {
       about: 'Студентка, ищу подработку по вечерам и выходным',
       minHourlyRateKopecks: 35_000,
     },
-    [slot(2, '18:00', '22:00'), slot(4, '18:00', '22:00'), slot(6, '10:00', '18:00')],
+    [
+      slot(2, '18:00', '22:00'),
+      slot(3, '12:00', '17:00'),
+      slot(4, '18:00', '22:00'),
+      slot(6, '10:00', '18:00'),
+    ],
   );
 
   const oleg = await upsertCandidate(
@@ -328,7 +345,7 @@ async function main(): Promise<void> {
       address: 'ул. Тверская, 12',
       description: 'Кофейня в центре города',
     },
-    { verificationStatus: VerificationStatus.VERIFIED, verifiedAt: new Date() },
+    { verificationStatus: VerificationStatus.PENDING, verifiedAt: null },
   );
 
   const bakery = await upsertEmployer('hr@utro.ru', employerHash, {
@@ -379,7 +396,7 @@ async function main(): Promise<void> {
     schedule: [slot(6, '10:00', '18:00')],
   });
 
-  await upsertApplication(
+  const annaPending = await upsertApplication(
     barista,
     anna.id,
     anna.userId,
@@ -401,7 +418,198 @@ async function main(): Promise<void> {
     ApplicationStatus.COMPLETED,
   );
 
-  // Верификация: у «Ритма» подтверждена, у «Утра» ждёт решения администратора.
+  // В одном аккаунте Анны показываем все сценарии: ожидание, приглашение и завершение.
+  const annaInvited = await upsertApplication(
+    courier,
+    anna.id,
+    anna.userId,
+    company.ownerId,
+    ApplicationStatus.INVITED,
+  );
+  const annaCompleted = await upsertApplication(
+    seller,
+    anna.id,
+    anna.userId,
+    company.ownerId,
+    ApplicationStatus.COMPLETED,
+  );
+  const reviewVacancy = await upsertVacancy(company.id, {
+    title: 'Упаковщик заказов',
+    description: 'Сборка и упаковка заказов в кофейне после обеда.',
+    city: 'Москва',
+    address: 'ул. Тверская, 12',
+    hourlyRateKopecks: 38_000,
+    responseDeadlineHours: 48,
+    schedule: [slot(3, '12:00', '15:00')],
+  });
+  await upsertApplication(
+    reviewVacancy,
+    anna.id,
+    anna.userId,
+    company.ownerId,
+    ApplicationStatus.COMPLETED,
+  );
+  const freeVacancy = await upsertVacancy(company.id, {
+    title: 'Помощник бариста',
+    description: 'Помощь бариста и подготовка зала в вечернюю смену. Подойдёт без опыта.',
+    city: 'Москва',
+    address: 'ул. Тверская, 12',
+    hourlyRateKopecks: 45_000,
+    responseDeadlineHours: 48,
+    schedule: [slot(2, '18:00', '22:00'), slot(4, '18:00', '22:00')],
+  });
+  for (const [authorId, authorRole, targetUserId, target, comment] of [
+    [
+      anna.userId,
+      Role.CANDIDATE,
+      company.ownerId,
+      { companyId: company.id },
+      'График совпал, условия были понятными. Оплату получили вовремя.',
+    ],
+    [
+      company.ownerId,
+      Role.EMPLOYER,
+      anna.userId,
+      { candidateId: anna.id },
+      'Анна пришла вовремя и быстро освоила задачи.',
+    ],
+  ] as const) {
+    await prisma.review.upsert({
+      where: { applicationId_authorId: { applicationId: annaCompleted.id, authorId } },
+      update: {},
+      create: {
+        applicationId: annaCompleted.id,
+        authorId,
+        authorRole,
+        targetUserId,
+        ...target,
+        rating: 5,
+        comment,
+      },
+    });
+  }
+  await ensureConversation(annaInvited.id, anna.id, company.id, anna.userId, company.ownerId);
+  const annaConversation = await prisma.conversation.findUniqueOrThrow({
+    where: { applicationId: annaInvited.id },
+  });
+  let annaDispute = await prisma.dispute.findFirst({
+    where: {
+      applicationId: annaInvited.id,
+      status: { in: [DisputeStatus.OPEN, DisputeStatus.IN_REVIEW] },
+    },
+  });
+  if (!annaDispute)
+    annaDispute = await prisma.dispute.create({
+      data: {
+        applicationId: annaInvited.id,
+        initiatorId: anna.userId,
+        initiatorRole: Role.CANDIDATE,
+        reason: 'Уточнение оплаты смены',
+        description:
+          'Просим проверить, какая сумма должна быть выплачена за смену по сохранённой ставке.',
+        status: DisputeStatus.OPEN,
+      },
+    });
+  if (!(await prisma.disputeMessage.count({ where: { disputeId: annaDispute.id } }))) {
+    await prisma.disputeMessage.createMany({
+      data: [
+        {
+          disputeId: annaDispute.id,
+          authorId: anna.userId,
+          authorRole: Role.CANDIDATE,
+          body: 'В сохранённых условиях указано 300 ₽ в час. Уточните, пожалуйста, расчёт за четыре часа.',
+        },
+        {
+          disputeId: annaDispute.id,
+          authorId: company.ownerId,
+          authorRole: Role.EMPLOYER,
+          body: 'Проверяем расчёт. Все условия смены сохранены в отклике.',
+        },
+      ],
+    });
+  }
+  let companyRequest = await prisma.companyVerification.findFirst({
+    where: { companyId: company.id, status: VerificationStatus.PENDING },
+  });
+  if (!companyRequest)
+    companyRequest = await prisma.companyVerification.create({
+      data: {
+        companyId: company.id,
+        status: VerificationStatus.PENDING,
+        inn: '7701234567',
+        ogrn: '1157746123456',
+        contactName: 'Ирина Волкова',
+        contactPhone: '+7 999 765-43-21',
+        comment: 'Просим проверить реквизиты кофейни «Ритм».',
+      },
+    });
+  const adminUser = await prisma.user.findUniqueOrThrow({ where: { email: 'admin@jobsmatch.ru' } });
+  const notifications = [
+    {
+      userId: anna.userId,
+      type: NotificationType.MESSAGE,
+      title: 'Ответ работодателя',
+      body: '«Ритм» подтвердил время выхода. Откройте переписку.',
+      data: { conversationId: annaConversation.id, applicationId: annaInvited.id },
+    },
+    {
+      userId: anna.userId,
+      type: NotificationType.REVIEW,
+      title: 'Работодатель оставил отзыв',
+      body: 'Кофейня «Ритм» оценила работу Анны.',
+      data: { applicationId: annaCompleted.id },
+    },
+    {
+      userId: company.ownerId,
+      type: NotificationType.MESSAGE,
+      title: 'Сообщение от Анны',
+      body: 'Соискатель подтвердил выход на смену.',
+      data: { conversationId: annaConversation.id, applicationId: annaInvited.id },
+    },
+    {
+      userId: company.ownerId,
+      type: NotificationType.APPLICATION_STATUS,
+      title: 'Новый отклик Анны',
+      body: 'Отклик на вакансию «Бариста» ожидает решения.',
+      data: { applicationId: annaPending.id, vacancyId: barista.id },
+    },
+    {
+      userId: company.ownerId,
+      type: NotificationType.VERIFICATION,
+      title: 'Заявка на проверке',
+      body: 'Реквизиты «Ритма» переданы администратору.',
+      data: { verificationId: companyRequest.id, companyId: company.id },
+    },
+    {
+      userId: adminUser.id,
+      type: NotificationType.VERIFICATION,
+      title: 'Проверить кофейню «Ритм»',
+      body: 'Работодатель отправил реквизиты на верификацию.',
+      data: { verificationId: companyRequest.id, companyId: company.id },
+    },
+    {
+      userId: adminUser.id,
+      type: NotificationType.DISPUTE,
+      title: 'Спор по смене Анны',
+      body: 'Участники просят уточнить расчёт оплаты.',
+      data: { disputeId: annaDispute.id, applicationId: annaInvited.id },
+    },
+  ];
+  for (const item of notifications) {
+    const existing = await prisma.notification.findFirst({
+      where: { userId: item.userId, type: item.type, title: item.title },
+    });
+    if (!existing)
+      await prisma.notification.create({ data: item as Prisma.NotificationUncheckedCreateInput });
+  }
+  for (const vacancy of [courier, freeVacancy])
+    await prisma.favoriteVacancy.upsert({
+      where: { candidateId_vacancyId: { candidateId: anna.id, vacancyId: vacancy.id } },
+      update: {},
+      create: { candidateId: anna.id, vacancyId: vacancy.id },
+    });
+
+  // Дополнительная компания — второстепенный пример для очереди администратора.
   const pendingVerification = await prisma.companyVerification.findFirst({
     where: { companyId: bakery.id, status: VerificationStatus.PENDING },
   });
@@ -458,13 +666,7 @@ async function main(): Promise<void> {
   });
 
   // Диалог по принятому отклику.
-  await ensureConversation(
-    olegApplication.id,
-    oleg.id,
-    company.id,
-    oleg.userId,
-    company.ownerId,
-  );
+  await ensureConversation(olegApplication.id, oleg.id, company.id, oleg.userId, company.ownerId);
 
   // Планировщик заработка: ручная запись соискателя.
   const manualEarning = await prisma.earningsEntry.findFirst({
@@ -486,6 +688,41 @@ async function main(): Promise<void> {
       },
     });
   }
+
+  if (manualEarning) {
+    const now = new Date();
+    await prisma.earningsEntry.update({
+      where: { id: manualEarning.id },
+      data: {
+        workDate: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())),
+      },
+    });
+  }
+  const sunday = new Date();
+  sunday.setUTCHours(0, 0, 0, 0);
+  sunday.setUTCDate(sunday.getUTCDate() + ((7 - sunday.getUTCDay()) % 7));
+  const plannedManual = await prisma.earningsEntry.findFirst({
+    where: { candidateId: anna.id, note: 'Помощь на мероприятии' },
+  });
+  if (plannedManual)
+    await prisma.earningsEntry.update({
+      where: { id: plannedManual.id },
+      data: { workDate: sunday },
+    });
+  else
+    await prisma.earningsEntry.create({
+      data: {
+        candidateId: anna.id,
+        workDate: sunday,
+        startMinute: 12 * 60,
+        endMinute: 16 * 60,
+        minutes: 240,
+        hourlyRateKopecks: 60_000,
+        amountKopecks: 240_000,
+        note: 'Помощь на мероприятии',
+        status: EarningsEntryStatus.PLANNED,
+      },
+    });
 
   // Избранные вакансии Анны.
   for (const vacancy of [barista, seller]) {
@@ -546,13 +783,20 @@ async function main(): Promise<void> {
     });
   }
 
-  console.log('Демо-данные загружены:');
-  console.log('  admin@jobsmatch.ru / Admin12345');
-  console.log('  anna@jobsmatch.ru / Candidate123');
-  console.log('  oleg@jobsmatch.ru / Candidate123');
-  console.log('  maria@jobsmatch.ru / Candidate123');
-  console.log('  hr@ritm.ru / Employer123');
-  console.log('  hr@utro.ru / Employer123');
+  for (const [email, password] of [
+    ['anna@jobsmatch.ru', 'Candidate123'],
+    ['hr@ritm.ru', 'Employer123'],
+    ['admin@jobsmatch.ru', 'Admin12345'],
+  ]) {
+    const user = await prisma.user.findUniqueOrThrow({ where: { email } });
+    if (!(await bcrypt.compare(password, user.passwordHash)))
+      throw new Error('Не удалось проверить пароль ' + email);
+  }
+  console.log('Три основных аккаунта подготовлены и хеши паролей проверены:');
+  console.log('  Соискатель: anna@jobsmatch.ru / Candidate123');
+  console.log('  Работодатель: hr@ritm.ru / Employer123');
+  console.log('  Администратор: admin@jobsmatch.ru / Admin12345');
+  console.log('Теперь выполните npm run demo:check для проверки входа через работающий API.');
 }
 
 main()

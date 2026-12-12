@@ -6,6 +6,7 @@ import type { Application, Page, Vacancy } from './types';
 import { initials, money, plural, SHORT_DAYS } from './utils';
 import { Link } from './router';
 import { matchSummary } from './MatchVisuals';
+import { FavoriteButton, Verified, useCommunity } from './CommunityContext';
 import { RevealGroup } from './MotionDesign';
 import {
   Badge,
@@ -58,6 +59,7 @@ export function VacancyCard({
   onOpen: () => void;
   applied?: boolean;
 }) {
+  const { user } = useAuth();
   return (
     <article
       className="vacancy-card"
@@ -70,13 +72,18 @@ export function VacancyCard({
     >
       <div className="card-top">
         <CompanyMark name={v.company.name} />
-        <span className="company-name">{v.company.name}</span>
+        <span className="company-name">
+          {v.company.name}
+          <Verified company={v.company} />
+        </span>
         <span className="card-city">
           <Icon name="pin" size={15} />
           {v.city}
         </span>
       </div>
-      <button className="title-button" onClick={onOpen}>
+      {user?.role === 'CANDIDATE' && <FavoriteButton id={v.id} />}
+      {v.status !== 'PUBLISHED' && <Badge tone="neutral">Вакансия закрыта или снята</Badge>}
+      <button className="title-button" onClick={onOpen} disabled={v.status !== 'PUBLISHED'}>
         <h3>{v.title}</h3>
       </button>
       <div className="card-rate">
@@ -117,8 +124,8 @@ export function VacancyCard({
             <MatchBadge vacancy={v} />
           )}
         </div>
-        <Button variant="dark" onClick={onOpen}>
-          Подробнее
+        <Button variant="dark" onClick={onOpen} disabled={v.status !== 'PUBLISHED'}>
+          {v.status === 'PUBLISHED' ? 'Подробнее' : 'Недоступна'}
         </Button>
       </div>
     </article>
@@ -135,6 +142,7 @@ export function Catalog({
   revision: number;
 }) {
   const { user } = useAuth();
+  const { favoritesError, retryFavorites } = useCommunity();
   const profile = user?.candidateProfile;
   const [input, setInput] = useState(''),
     [search, setSearch] = useState(''),
@@ -229,12 +237,18 @@ export function Catalog({
           </form>
         </div>
       </section>
+      {favoritesError ? (
+        <div className="alert alert-error">
+          <span>Избранное недоступно. </span>
+          <button className="text-link" onClick={retryFavorites}>
+            Повторить
+          </button>
+        </div>
+      ) : null}
       <section className="catalog-section" id="catalog-results">
         <div className="catalog-heading">
           <div>
-            <h2>
-              Найденные вакансии
-            </h2>
+            <h2>Найденные вакансии</h2>
             <p>
               {result.data
                 ? `${result.data.meta.total} ${plural(result.data.meta.total, ['вакансия', 'вакансии', 'вакансий'])} ${onlyMatching ? 'по вашему графику' : 'в каталоге'}`

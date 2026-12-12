@@ -11,6 +11,8 @@
 
 ![JobsMatch](PREVIEWS/JobsMatch_Refined_Hero.jpg)
 
+**Обновлённый интерфейс:** [быстрый запуск](START_HERE.md) · [новые разделы и проверки](COMMUNITY_UPDATE.md) · [контракт API](FRONTEND_INTEGRATION.md).
+
 ## Возможности
 
 | Роль | Что доступно |
@@ -191,16 +193,20 @@ docker compose --env-file backend/.env --profile https up -d caddy
 
 | Роль | Почта | Пароль |
 | --- | --- | --- |
+| Соискатель (Анна) | `anna@jobsmatch.ru` | `Candidate123` |
+| Работодатель («Ритм») | `hr@ritm.ru` | `Employer123` |
 | Администратор | `admin@jobsmatch.ru` | `Admin12345` |
-| Соискатель | `anna@jobsmatch.ru` | `Candidate123` |
-| Соискатель | `oleg@jobsmatch.ru` | `Candidate123` |
-| Соискатель | `maria@jobsmatch.ru` | `Candidate123` |
-| Работодатель | `hr@ritm.ru` | `Employer123` |
-| Работодатель | `hr@utro.ru` | `Employer123` |
 
-Для показа можно включить быстрые кнопки входа: укажите
-`VITE_SHOW_DEMO_ACCOUNTS=true` в `frontend/.env.local` и перезапустите Vite.
-По умолчанию кнопки выключены.
+В каждом основном аккаунте собраны все функции своей роли. Олег, Мария и «Утро»
+сохранены как дополнительные участники, входить под ними для показа не нужно.
+
+Запуск для показа: `node scripts/start-demo.mjs` или `START_DEMO.cmd`. Скрипт
+собирает проект, выполняет seed и проверяет вход трёх ролей командой `demo:check`.
+Подробный маршрут демонстрации — в [START_HERE.md](START_HERE.md).
+
+Быстрые кнопки входа включаются только в демонстрационной сборке:
+`VITE_SHOW_DEMO_ACCOUNTS=true` в `frontend/.env.local` для Vite или одноимённый
+build argument для Docker. В обычной сборке они выключены.
 
 ## Переменные окружения
 

@@ -1,6 +1,6 @@
 export type Role = 'CANDIDATE' | 'EMPLOYER' | 'ADMIN';
 export type VacancyStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'REMOVED';
-export type ApplicationStatus = 'PENDING' | 'INVITED' | 'REJECTED' | 'WITHDRAWN';
+export type ApplicationStatus = 'PENDING' | 'INVITED' | 'COMPLETED' | 'REJECTED' | 'WITHDRAWN';
 export interface Slot {
   dayOfWeek: number;
   start: string;
@@ -23,6 +23,9 @@ export interface Company {
   address: string;
   description: string | null;
   status: 'ACTIVE' | 'SUSPENDED';
+  verificationStatus?: 'NOT_SUBMITTED' | 'PENDING' | 'VERIFIED' | 'REJECTED';
+  isVerified?: boolean;
+  verifiedAt?: string | null;
 }
 export interface User {
   id: string;
@@ -119,6 +122,9 @@ export interface Application {
   history?: HistoryEntry[];
   canWithdraw?: boolean;
   canDecide?: boolean;
+  canComplete?: boolean;
+  canReview?: boolean;
+  completedAt?: string | null;
 }
 export interface Complaint {
   id: string;

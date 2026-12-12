@@ -31,6 +31,8 @@
     "db:reset": "npm --prefix backend run db:reset",
     "frontend:dev": "npm --prefix frontend run dev",
     "frontend:build": "npm --prefix frontend run build",
-    "frontend:test": "npm --prefix frontend test"
+    "frontend:test": "npm --prefix frontend test",
+    "demo:start": "node scripts/start-demo.mjs",
+    "demo:check": "npm --prefix backend run demo:check"
   }
 }

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { allPages, api, patch } from './api';
 import { useAuth } from './auth';
+import { Verified } from './CommunityContext';
 import type { Application, Candidate, Complaint, Slot } from './types';
 import { cleanSlots, date, errorMessage, money, scheduleError } from './utils';
 import { Link } from './router';
@@ -39,9 +40,17 @@ export function SchedulePage({ onChanged }: { onChanged: () => void }) {
   const preset = (kind: string) =>
     setSlots(
       kind === 'evening'
-        ? [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, start: '18:00', end: '22:00' }))
+        ? [1, 2, 3, 4, 5].map((dayOfWeek) => ({
+            dayOfWeek,
+            start: '18:00',
+            end: '22:00',
+          }))
         : kind === 'weekend'
-          ? [6, 7].map((dayOfWeek) => ({ dayOfWeek, start: '10:00', end: '18:00' }))
+          ? [6, 7].map((dayOfWeek) => ({
+              dayOfWeek,
+              start: '10:00',
+              end: '18:00',
+            }))
           : [],
     );
   async function save(e: FormEvent) {
@@ -78,33 +87,56 @@ export function SchedulePage({ onChanged }: { onChanged: () => void }) {
         <div className="schedule-toolbar">
           <div className="preset-row">
             <span>Быстро заполнить</span>
-            <button type="button" className="chip" onClick={() => preset('evening')}>По вечерам</button>
-            <button type="button" className="chip" onClick={() => preset('weekend')}>Выходные</button>
-            <button type="button" className="text-link" onClick={() => preset('clear')}>Очистить</button>
+            <button type="button" className="chip" onClick={() => preset('evening')}>
+              По вечерам
+            </button>
+            <button type="button" className="chip" onClick={() => preset('weekend')}>
+              Выходные
+            </button>
+            <button type="button" className="text-link" onClick={() => preset('clear')}>
+              Очистить
+            </button>
           </div>
           {dirty && <Badge tone="neutral">Есть изменения</Badge>}
         </div>
         <ScheduleEditor slots={slots} onChange={setSlots} />
-        <p className="schedule-time-note"><Icon name="info" size={16} />
+        <p className="schedule-time-note">
+          <Icon name="info" size={16} />
           Время по городу работы. Ночную смену разделите на интервалы до 24:00 и после 00:00.
         </p>
         {error && <Alert>{error}</Alert>}
         <div className="schedule-save-bar">
-          <span><Icon name="shield" size={19} />{dirty ? 'Сохраните изменения в профиле' : 'Ваш график сохранён в профиле'}</span>
+          <span>
+            <Icon name="shield" size={19} />
+            {dirty ? 'Сохраните изменения в профиле' : 'Ваш график сохранён в профиле'}
+          </span>
           <Button type="submit" variant="dark" busy={busy} disabled={!dirty}>
             Сохранить график <span aria-hidden="true">↗</span>
           </Button>
         </div>
       </form>
       <div className="workspace-next-step">
-        <div><span className="eyebrow">Следующий шаг</span><h2>Проверьте совпадения</h2>
+        <div>
+          <span className="eyebrow">Следующий шаг</span>
+          <h2>Проверьте совпадения</h2>
           <p>Увидите подходящие часы, ставку и причины расхождений рядом с вакансией.</p>
         </div>
-        <Link to="/vacancies" className="button button-ghost">Перейти к вакансиям ↗</Link>
+        <Link to="/vacancies" className="button button-ghost">
+          Перейти к вакансиям ↗
+        </Link>
       </div>
       <div className="schedule-profile-note">
-        <span>Минимальная ставка: <strong>{user?.candidateProfile?.minHourlyRate != null ? money(user.candidateProfile.minHourlyRate) + ' / ч' : 'не указана'}</strong></span>
-        <Link to="/profile" className="text-link">Изменить в профиле ↗</Link>
+        <span>
+          Минимальная ставка:{' '}
+          <strong>
+            {user?.candidateProfile?.minHourlyRate != null
+              ? money(user.candidateProfile.minHourlyRate) + ' / ч'
+              : 'не указана'}
+          </strong>
+        </span>
+        <Link to="/profile" className="text-link">
+          Изменить в профиле ↗
+        </Link>
       </div>
     </>
   );
@@ -252,6 +284,7 @@ export function ApplicationsPage({
           ['ALL', 'Все отклики'],
           ['PENDING', 'Ожидают ответа'],
           ['INVITED', 'Приглашения'],
+          ['COMPLETED', 'Работа выполнена'],
           ['OVERDUE', 'Срок истёк'],
           ['REJECTED', 'Отказы'],
           ['WITHDRAWN', 'Отозванные'],
@@ -301,7 +334,9 @@ export function ApplicationsPage({
           {rows.map((a) => (
             <article className="application-row panel" key={a.id}>
               <div className="application-main">
-                <span className="company-name">{a.vacancy.company.name}</span>
+                <span className="company-name">
+                  {a.vacancy.company.name} <Verified company={a.vacancy.company} />
+                </span>
                 <button className="title-button" onClick={() => onOpen(a.id)}>
                   <h3>{a.vacancy.title}</h3>
                 </button>
@@ -322,7 +357,7 @@ export function ApplicationsPage({
               <div className="application-status">
                 <Badge
                   tone={
-                    a.status === 'INVITED'
+                    a.status === 'INVITED' || a.status === 'COMPLETED'
                       ? 'match'
                       : a.status === 'REJECTED'
                         ? 'mismatch'

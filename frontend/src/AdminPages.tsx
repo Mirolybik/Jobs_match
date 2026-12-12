@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, patch, post, query } from './api';
 import { useAuth } from './auth';
+import { Verified } from './CommunityContext';
 import type { AdminCompany, AdminUser, AuditEntry, Complaint, Page, Vacancy } from './types';
 import { date, errorMessage, money, roleName, vacancyLabel } from './utils';
 import {
@@ -484,14 +485,18 @@ export function AdminCompanies({
   const [search, setSearch] = useState(''),
     [draft, setDraft] = useState(''),
     [status, setStatus] = useState(''),
+    [verificationStatus, setVerificationStatus] = useState(''),
     [page, setPage] = useState(1),
     [selected, setSelected] = useState<AdminCompany | null>(null);
   const result = useResource(
     (signal) =>
-      api<Page<AdminCompany>>('/admin/companies' + query({ search, status, page, limit: 15 }), {
-        signal,
-      }),
-    [search, status, page, revision],
+      api<Page<AdminCompany>>(
+        '/admin/companies' + query({ search, status, verificationStatus, page, limit: 15 }),
+        {
+          signal,
+        },
+      ),
+    [search, status, verificationStatus, page, revision],
   );
   return (
     <>
@@ -524,6 +529,20 @@ export function AdminCompanies({
           <option value="ACTIVE">Активные</option>
           <option value="SUSPENDED">Приостановлены</option>
         </Select>
+        <Select
+          label="Верификация"
+          value={verificationStatus}
+          onChange={(e) => {
+            setVerificationStatus(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">Все компании</option>
+          <option value="NOT_SUBMITTED">Не подана</option>
+          <option value="PENDING">На проверке</option>
+          <option value="VERIFIED">Подтверждена</option>
+          <option value="REJECTED">Отклонена</option>
+        </Select>
         <Button type="submit" variant="dark">
           Найти
         </Button>
@@ -553,6 +572,7 @@ export function AdminCompanies({
                   <tr key={c.id}>
                     <td>
                       <strong>{c.name}</strong>
+                      <Verified company={c} />
                       <small>
                         {c.city} · {c.owner.email}
                       </small>
